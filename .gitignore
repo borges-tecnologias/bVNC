@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+
+# Dados e logs do servidor (contêm IPs dos computadores registrados)
+*.db
+*.log
+
+# Android (ver também android/.gitignore)
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+
+# Windows (build-windows.bat: venv e temporários do PyInstaller)
+/build/
+.idea/
+*.iml
+
+# Sistema
+.DS_Store
+Thumbs.db

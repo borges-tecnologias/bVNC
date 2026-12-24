@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:id="@+id/root"
+    android:padding="20dp"
+    android:background="#101820">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="VNC Ponte"
+        android:textColor="#FFFFFF"
+        android:textSize="26sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/version"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="#7F8C99"
+        android:layout_marginBottom="16dp" />
+
+    <TextView style="@style/Label" android:text="ID ou IP do computador" />
+    <EditText
+        android:id="@+id/target"
+        style="@style/Field"
+        android:hint="123 456 789  ou  192.168.0.10"
+        android:inputType="text" />
+
+    <TextView style="@style/Label" android:text="Senha" />
+    <EditText
+        android:id="@+id/password"
+        style="@style/Field"
+        android:inputType="textPassword" />
+
+    <CheckBox
+        android:id="@+id/save_password"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Salvar senha"
+        android:textColor="#AAB4BE"
+        android:buttonTint="#4FC3F7"
+        android:checked="true" />
+
+    <TextView style="@style/Label" android:text="Servidor de ID (para conectar pela ID)" />
+    <EditText
+        android:id="@+id/server"
+        style="@style/Field"
+        android:hint="@string/default_server"
+        android:inputType="textUri" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="#7F8C99"
+        android:textSize="12sp"
+        android:lineSpacingExtra="2dp"
+        android:text="@string/ports_help" />
+
+    <Button
+        android:id="@+id/connect"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Conectar" />
+
+    <TextView
+        android:id="@+id/status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#FFB74D"
+        android:layout_marginTop="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="20dp">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:text="Na mesma rede"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp" />
+        <Button
+            android:id="@+id/scan"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Buscar" />
+    </LinearLayout>
+
+    <ListView
+        android:id="@+id/lan_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+</LinearLayout>

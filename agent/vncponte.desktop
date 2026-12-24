@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=VNC Ponte
+Comment=Permitir acesso remoto a este computador
+Exec=vncponte
+Icon=preferences-desktop-remote-desktop
+Terminal=false
+Categories=Network;RemoteAccess;
+StartupWMClass=com.vncponte.Agent

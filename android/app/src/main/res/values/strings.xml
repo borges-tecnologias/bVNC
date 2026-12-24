@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VNC Ponte</string>
+    <string name="default_server">ip.israelborges.com.br</string>
+    <string name="ports_help">Portas:\n• 22116 – servidor de ID (padrão, não precisa digitar). Use aqui, no campo do servidor.\n• 22118 – conexão direta pelo IP do computador (padrão). Use no campo “ID ou IP”.\n• 22119/UDP – busca na mesma rede (automática).\nPara outra porta, escreva host:porta.</string>
+</resources>

@@ -1,0 +1,19 @@
+# Inicia o agente junto com a sessão gráfica do usuário.
+# Instalar:
+#   mkdir -p ~/.config/systemd/user
+#   cp vncponte-agent.service ~/.config/systemd/user/
+#   (edite ExecStart: troque SEU_SERVIDOR; instalado pelo .deb em /usr/bin/vncponte-agent)
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now vncponte-agent
+[Unit]
+Description=VNC Ponte - agente de acesso remoto
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/vncponte-agent --server SEU_SERVIDOR
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

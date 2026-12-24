@@ -1,0 +1,473 @@
+O README passa a ser o guia de quem chega pelo GitHub: instalar e usar. Os detalhes de protocolo e arquitetura vão para o ARQUITETO.md.
+
+● Write(README.md)
+Added 74 lines, removed 75 lines
+# VNC Ponte
+
+Acesso remoto feito do zero, como projeto de aprendizado: o Ubuntu (Wayland)
+compartilha a tela e o Android visualiza e controla, com zoom.
+Acesso remoto feito do zero: o **Ubuntu (Wayland/GNOME)** compartilha a tela e o
+**Android** visualiza e controla, com zoom. Você conecta pela **ID** do computador,
+sem precisar saber o IP, ou pelo IP, ou achando o PC na mesma rede.
+
+```
+ ┌──────────────┐  registra ID+IPs   ┌───────────────────┐   consulta ID    ┌──────────────┐
+ │ agent/       │ ─────────────────▶ │ server/           │ ◀─────────────── │ android/     │
+ │ Ubuntu       │ ◀── pede relay ─── │ ID + repetidor    │ ── relay_ok ───▶ │ App Kotlin   │
+ │ (Wayland)    │                    │ SQLite            │                  │ zoom, toque  │
+ └──────┬───────┘                    └───────────────────┘                  └──────┬───────┘
+        │              conexão direta (LAN ou IP público) quando possível          │
+        └──────────────────────────────────────────────────────────────────────────┘
+```
+> Projeto de aprendizado. **A imagem da tela ainda trafega sem criptografia**
+> (a senha não trafega). Veja [Segurança](#segurança).
+
+| Peça | Porta | O que faz |
+|---|---|---|
+| `server/server.py` | 22116/tcp | Guarda ID → IP público, IPs da LAN, porta, último contato. Faz o relay quando a conexão direta falha (NAT). |
+| `agent/agent.py` | 22118/tcp | Captura a tela pelo portal do GNOME + PipeWire, envia JPEG, recebe mouse/teclado. |
+| `agent/agent.py` | 22119/udp | Responde à busca na rede local. |
+| `android/` | — | Conecta por ID ou IP, busca na LAN, zoom de até 8x. |
+## Instalar
+
+As portas são 2211x porque o RustDesk (hbbs/hbbr) desta máquina já usa as 2111x.
+Os instaladores ficam em [`dist/`](dist/):
+
+## Como o app chega no computador
+| Arquivo | Onde |
+|---|---|
+| `vncponte_0.1.0_all.deb` | Ubuntu 24.04+ com GNOME (Wayland) |
+| `vncponte-0.1.0.apk` | Android 11+ |
+
+1. Se você digitou um **IP**, conecta direto.
+2. Se digitou uma **ID**, pergunta ao servidor e tenta, em ordem:
+   IPs da LAN → IP público (precisa da porta 22118 aberta no roteador) → **repetidor**.
+3. Autenticação por desafio-resposta (HMAC-SHA256): a senha nunca trafega.
+
+## Rodando
+
+**Servidor** (numa VPS ou num PC com IP público; só precisa de Python 3):
+**Ubuntu:**
+```bash
+python3 server/server.py --db devices.db
+sudo apt install ./dist/vncponte_0.1.0_all.deb
+```
+Isso instala três comandos:
+
+**Janela (recomendado):** abra "VNC Ponte" no menu de aplicativos, ou rode `python3 agent/gui.py`.
+Ela mostra ID e senha, liga/desliga o acesso e exibe conexões ativas. O servidor de ID é
+editado na própria janela (vazio = só rede local). Para instalar o atalho:
+`install -Dm644 agent/vncponte.desktop ~/.local/share/applications/vncponte.desktop`
+| Comando | O que é |
+|---|---|
+| `vncponte` | Janela: mostra ID e senha e liga/desliga o acesso (também no menu de aplicativos) |
+| `vncponte-agent` | O mesmo agente, pelo terminal |
+| `vncponte-server` | Servidor de ID e repetidor |
+
+**Agente pelo terminal** (dentro da sessão gráfica):
+```bash
+python3 agent/agent.py --server IP_DO_SERVIDOR   # na 1ª vez, aceite o diálogo do GNOME
+python3 agent/agent.py --show                     # mostra ID e senha
+python3 agent/agent.py --new-password
+```
+Opções: `--max-width 1920 --fps 15 --quality 70` (reduza para conexões lentas).
+Para iniciar com o login, veja `agent/systemd/vncponte-agent.service`.
+**Android:** copie o `.apk` para o celular e abra, ou `adb install dist/vncponte-0.1.0.apk`.
+O APK é assinado com chave de *debug*, então o Android pede para permitir instalar de fonte desconhecida.
+
+**Firewall (UFW)**, para o celular alcançar o PC na rede local:
+```bash
+sudo ufw allow from 192.168.0.0/16 to any port 22118 proto tcp
+sudo ufw allow from 192.168.0.0/16 to any port 22119 proto udp
+```
+## Usar
+
+**App Android**:
+```bash
+cd android && ./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+1. No Ubuntu, abra **VNC Ponte**, ligue **Permitir acesso a este computador** e aceite o
+   diálogo do GNOME. Ele aparece só na primeira vez.
+2. No celular, digite a **ID** e a **senha** que a janela mostra e toque em **Conectar**.
+   Na mesma rede, também dá para tocar em **Buscar** e escolher o PC.
+
+**Teste sem celular:**
+```bash
+python3 tools/test_client.py --discover
+python3 tools/test_client.py 192.168.0.10 --password SENHA
+python3 tools/test_client.py 123456789 --server IP_DO_SERVIDOR --password SENHA --force-relay
+```
+### Gestos
+
+## Gestos no app
+
+| Gesto | Ação |
+|---|---|
+| Pinça | Zoom (até 8x) |
+
+| ▲ ▼ | Rolar |
+| ⌨ | Teclado do celular |
+
+## Protocolo
+## Servidor de ID (para entrar pela ID de fora de casa)
+
+Toda mensagem: `[tipo: 1 byte][tamanho: 4 bytes big-endian][dados]`, tipo 1 = JSON e tipo 2 = JPEG.
+Rode numa máquina com IP público, que pode ser o próprio PC com a porta encaminhada no roteador:
+```bash
+vncponte-server --db ~/vncponte.db      # ou: python3 server/server.py
+```
+Depois coloque o endereço dele na janela do Ubuntu e no app.
+
+## Portas
+
+| Porta | Expor na internet? | Para quê |
+|---|---|---|
+| **22116/TCP** | **Sim** (no servidor) | Consulta de ID e repetidor |
+| 22118/TCP | Não | Conexão direta. Se estiver fechada, o app usa o repetidor sozinho |
+| 22119/UDP | Não | Busca na mesma rede |
+
+Firewall do Ubuntu, para o celular alcançar o PC na rede local:
+```bash
+sudo ufw allow 22118/tcp && sudo ufw allow 22119/udp
+sudo ufw allow 22116/tcp          # só onde o servidor de ID roda
+```
+agente → cliente  {"t":"challenge","nonce":…}
+cliente → agente  {"t":"auth","mac":HMAC(senha, nonce)}
+agente → cliente  {"t":"hello","w":3440,"h":1440,…}   ou {"t":"denied"}
+agente → cliente  [JPEG] [JPEG] …   (no máx. 2 sem confirmação)
+cliente → agente  {"t":"ack"} | {"t":"click","x":0.5,"y":0.5,"b":"left","n":1}
+                  {"t":"button",…,"down":true} | {"t":"move",…} | {"t":"scroll","steps":3}
+                  {"t":"key","keysym":65293} | {"t":"text","text":"olá"}
+
+## Compilar
+
+| O quê | Linux | Windows |
+|---|---|---|
+| Os dois instaladores | `scripts/build-dist.sh` | — |
+| Só o APK | `cd android && ./gradlew assembleDebug` | `Windows\build-android.bat` |
+| Servidor de ID | `python3 server/server.py` | `Windows\run-server.bat` |
+
+Requisitos: JDK 17+ (`JAVA_HOME`) e Android SDK para o APK; `dpkg-deb` para o `.deb`.
+Sem instalar, rode direto do código: `python3 agent/gui.py`.
+
+Teste sem celular:
+```bash
+python3 tools/test_client.py --discover
+python3 tools/test_client.py 192.168.0.10 --password SENHA
+python3 tools/test_client.py 123456789 --server SEU_SERVIDOR --password SENHA --force-relay
+python3 agent/test_gui.py
+```
+
+## Limitações e próximos passos
+## Segurança
+
+- **Sem criptografia ainda.** A imagem da tela trafega sem criptografia; a senha não trafega.
+  Use só na rede local ou numa VPN até adicionar TLS. Este é o próximo passo mais importante.
+- **NAT:** hoje só o relay atravessa NAT. Próximo passo: *hole punching* UDP para conexão
+  direta entre redes diferentes, o que economiza banda do servidor.
+- **Vídeo:** JPEG quadro a quadro é simples mas pesado (~1–3 MB/s). Evolução: H.264 com
+  `x264enc` / `vaapih264enc` e `MediaCodec` no Android.
+- Só um monitor; sem áudio; sem área de transferência.
+- A senha é verificada por desafio-resposta (HMAC-SHA256) e nunca trafega pela rede.
+- O app guarda as senhas criptografadas com o Android Keystore.
+- **A imagem e os comandos não são criptografados.** Fora da rede local, use uma VPN e
+  deixe só a porta 22116 exposta. Adicionar TLS é o próximo passo; veja o [CHANGELOG](CHANGELOG.md).
+
+## Documentação
+
+- [ARQUITETO.md](ARQUITETO.md): arquitetura, protocolo e decisões
+- [CHANGELOG.md](CHANGELOG.md): histórico de versões
+- [CLAUDE.md](CLAUDE.md): guia para desenvolver (inclusive no Windows)
+
+● Write(ARQUITETO.md)
+Wrote 90 lines to ARQUITETO.md
+# Arquitetura do VNC Ponte
+
+## Visão geral
+
+```
+ ┌──────────────┐  registra ID+IPs   ┌───────────────────┐   consulta ID    ┌──────────────┐
+ │ agent/       │ ─────────────────▶ │ server/           │ ◀─────────────── │ android/     │
+ │ Ubuntu       │ ◀── pede relay ─── │ ID + repetidor    │ ── relay_ok ───▶ │ App Kotlin   │
+ │ (Wayland)    │                    │ SQLite            │                  │ zoom, toque  │
+ └──────┬───────┘                    └───────────────────┘                  └──────┬───────┘
+… +80 lines
+
+● Write(CHANGELOG.md)
+Wrote 36 lines to CHANGELOG.md
+# Changelog
+
+Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
+
+## [Não lançado]
+
+### Planejado
+- TLS ponta a ponta (agente ↔ app), com confirmação da impressão digital do certificado.
+- *Hole punching* UDP para conexão direta entre redes diferentes sem repetidor.
+- Vídeo H.264 (`x264enc` / `vaapih264enc` no Ubuntu, `MediaCodec` no Android).
+… +26 lines
+
+Agora o CLAUDE.md, o guia para quem desenvolve, inclusive no Windows:
+
+● Write(CLAUDE.md)
+Wrote 99 lines to CLAUDE.md
+# CLAUDE.md
+
+Guia para desenvolver o VNC Ponte (humanos e agentes). Arquitetura e protocolo: [ARQUITETO.md](ARQUITETO.md).
+
+## Estrutura
+
+```
+agent/      Ubuntu: agent.py (rede), portal.py (captura/entrada Wayland), gui.py (janela), test_gui.py
+server/     server.py: servidor de ID e repetidor (só biblioteca padrão)
+android/    App Kotlin, sem androidx: Protocol.kt, MainActivity.kt, ViewerActivity.kt, RemoteView.kt, PasswordStore.kt
+… +89 lines
+Allowed by auto mode
+
+Por último, o .gitignore e o .gitattributes da raiz. Depois recompilo tudo, para a versão 0.1.0 aparecer também no APK:
+
+  Ran 2 shell commands
+
+O projeto está organizado em VNC/bVNC/, pronto para o GitHub, com os instaladores do Ubuntu e do Android funcionando. O .bat do Windows ainda não foi testado, porque não tenho um Windows aqui.
+
+bVNC/
+├── README.md          como instalar e usar, portas, segurança
+├── ARQUITETO.md       arquitetura, protocolo completo, decisões técnicas
+├── CHANGELOG.md       versão 0.1.0 e próximos passos
+├── CLAUDE.md          guia de desenvolvimento, inclusive como compilar no Windows
+├── dist/
+│   ├── vncponte-0.1.0.apk        instalador Android (Android 11+)
+│   ├── vncponte_0.1.0_all.deb    instalador Ubuntu (janela + agente + servidor)
+│   └── SHA256SUMS
+├── Windows/
+│   ├── build-android.bat         compila o APK e copia para dist\
+│   └── run-server.bat            roda o servidor de ID
+├── scripts/build-dist.sh         gera os dois instaladores de uma vez
+├── agent/  server/  android/  tools/
+└── .gitignore  .gitattributes
+
+O que testei:
+- O .deb extraído funciona: a janela abre e o servidor e o agente rodam a partir do pacote. Ele instala três comandos: vncponte (janela), vncponte-agent e vncponte-server. Também lista as dependências reais do Ubuntu.
+- O APK foi gerado com a versão 0.1.0.
+- Simulei o git add: entram só o código, a documentação e a pasta dist/.
+- O banco devices.db, o server.log e o local.properties ficam de fora.
+- A sua senha real não aparece em nenhum arquivo.
+
+Sobre o Windows: dá para compilar o app Android (Windows\build-android.bat) e rodar o servidor. O agente depende do portal do Wayland e não roda no Windows. Deixei no CLAUDE.md o plano para portá-lo, mantendo o mesmo protocolo.
+
+O que mudou de lugar:
+- O info.txt ficou fora do repositório, em VNC/, porque tem a sua senha real.
+- O atalho e o serviço do systemd não apontam mais para a sua pasta pessoal.
+- Atualizei o atalho do menu para o novo caminho. Depois de instalar o .deb, apague o atalho antigo para não aparecerem dois: rm ~/.local/share/applications/vncponte.desktop
+
+Para publicar (eu não rodei git init nem enviei nada):
+cd ~/Documentos/Projetos/VNC/bVNC
+git init && git add -A && git commit -m "VNC Ponte 0.1.0"
+gh repo create bVNC --public --source=. --push     # ou --private
+
+Antes de publicar, confira:
+- Nome: já existe um app VNC conhecido chamado bVNC, de código aberto e na Play Store. Usar o mesmo nome no GitHub pode confundir.
+- Seu domínio: ip.israelborges.com.br aparece como servidor padrão no app e na janela. Num repositório público ele fica visível para todos.
+- Licença: não há arquivo LICENSE. Sem ele, ninguém tem permissão legal de reutilizar o código.
+- APK: é assinado com chave de debug. Serve para instalar manualmente, mas não para a Play Store.
+
+Sautéed for 3m 28s · done 16:21
+
+❯ Na pasta Windows deveria ter instrução para criar com GUI a compilação para Windows, algo como build-windows.bat que o claude code for windows entenda
+
+A ideia é boa: o Claude Code no Windows lê o CLAUDE.md da raiz automaticamente e o de uma subpasta quando trabalha nela. Vou criar:
+
+1. Windows/CLAUDE.md: a especificação exata do agente Windows com janela, para o Claude Code implementar sem adivinhar.
+2. Windows/build-windows.bat: se o código Windows ainda não existir, abre o Claude Code com a tarefa; se existir, compila o .exe em dist\.
+
+Primeiro confiro os pontos do código atual que a especificação precisa citar com precisão:
+
+  Ran 1 shell command
+
+● Write(Windows/CLAUDE.md)
+Wrote 113 lines to Windows/CLAUDE.md
+# Windows/CLAUDE.md: agente Windows com janela
+
+Instruções para o Claude Code no Windows. Leia também o `CLAUDE.md` da raiz e o `ARQUITETO.md`.
+
+**Objetivo:** permitir que o app Android controle um PC com **Windows 10/11**, com uma janela
+igual à do Ubuntu (`agent/gui.py`), empacotada em `dist\vncponte-windows-<versão>.exe` por
+`Windows\build-windows.bat`.
+
+**Regra principal:** o protocolo, o servidor e o app Android **não mudam**. Só a captura, a
+entrada e a janela ganham versão Windows. Toda a rede (`agent/agent.py`: autenticação, quadros,
+… +103 lines
+
+Agora o build-windows.bat:
+
+  Ran 1 shell command
+
+Corrijo dois pontos antes de concluir: o PyInstaller interpreta --paths a partir da pasta do .spec, então vou usar caminho absoluto, e a pasta build\ da raiz precisa entrar no .gitignore. · summary
+
+  Ran 1 shell command
+
+Criei a pasta Windows/ com a especificação para o Claude Code e o build-windows.bat. Nada disso foi testado: não tenho Windows nem cmd.exe aqui, e o código do agente Windows ainda não existe, ele será escrito pelo Claude Code no Windows.
+
+Windows/
+├── CLAUDE.md             especificação do agente Windows para o Claude Code
+├── build-windows.bat     implementa (1ª vez) e depois compila o .exe
+├── build-android.bat     compila o APK
+└── run-server.bat        roda o servidor de ID
+
+Como funciona o build-windows.bat:
+1. Primeira vez: o código Windows ainda não existe, então ele abre o Claude Code pedindo para seguir o Windows/CLAUDE.md. Se o Claude Code não estiver instalado, mostra o que pedir a ele.
+2. Depois: cria um ambiente Python em build\, instala Pillow e PyInstaller, roda os testes e gera dist\vncponte-windows-0.1.0.exe, um arquivo único com janela.
+
+O que o Windows/CLAUDE.md especifica:
+- Arquivos e mudanças:
+  - criar winscreen.py (captura e entrada) e gui_win.py (janela tkinter, com as mesmas funções da janela do Ubuntu);
+  - criar events.py, separando da janela do Ubuntu a parte que lê o log;
+  - mudar só o import de captura e a pasta de configuração no agent.py.
+- Regra principal: o protocolo, o servidor e o app Android não mudam. A rede do agent.py é reaproveitada sem cópia, e a versão Ubuntu não pode quebrar.
+- Detalhes técnicos do Windows que costumam dar errado:
+  - escala de tela (125% ou 150%), que sem tratamento faz o clique cair no lugar errado;
+  - envio de mouse e teclado em 64 bits;
+  - rolagem com o sentido invertido;
+  - acentos digitados pelo celular.
+- Executável único: a janela inicia o próprio .exe com a opção --agent, para rodar o agente como processo filho.
+- Testes e aceitação: testes automáticos e um roteiro manual de 6 passos (por exemplo, com escala de 150%, o toque precisa clicar no ponto exato).
+
+O CLAUDE.md da raiz, o README e o CHANGELOG agora apontam para o Windows/CLAUDE.md. A pasta build/ entrou no .gitignore.
+
+Limitações que o Windows impõe:
+- Sem rodar como administrador, o agente não controla janelas de programas que rodam como administrador, nem a tela de login.
+- Na primeira vez, o Windows Defender vai pedir permissão de rede.
+
+Churned for 1m 32s · done 16:25
+● full  $3.39  last $0.60  5m 0s
+
+
+❯ /branch
+Branched session. You're now in the new one (fc1d5683-d432-4505-80c6-31cc4695b9f0). Back to the original: /resume 3f3928af-336a-4fcc-9f3a-8f4bd9b21be7 ("./ (Branch 3)"), or claude -r 3f3928af-336a-4fcc-9f3a-8f4bd9b21be7 in a new terminal.
+● full  $0.00  0s
+
+Resume this session with:
+cd ~/Documentos/Projetos/VNC
+claude --resume fc1d5683-d432-4505-80c6-31cc4695b9f0
+    
+    
+Agora dá para controlar a seta do mouse arrastando o dedo em qualquer parte da tela, como num touchpad de notebook. A nova versão já está instalada no seu Motorola.
+
+Por que não funcionava antes: o app só tinha o modo de toque direto. Tocar num ponto clicava ali, e arrastar o dedo movia a imagem, não a seta. O modo touchpad simplesmente não existia.
+
+Modo touchpad, que agora vem ligado:
+
+┌────────────────────────────────────┬─────────────────────────────────────────────────────────┐
+│               Gesto                │                          Ação                           │
+├────────────────────────────────────┼─────────────────────────────────────────────────────────┤
+│ Arrastar 1 dedo, em qualquer lugar │ Move a seta. Um anel azul mostra na hora onde ela está  │
+├────────────────────────────────────┼─────────────────────────────────────────────────────────┤
+│ Toque / toque duplo / toque longo  │ Clique / clique duplo / clique direito onde a seta está │
+├────────────────────────────────────┼─────────────────────────────────────────────────────────┤
+│ Arrastar 2 dedos                   │ Move a imagem quando há zoom                            │
+├────────────────────────────────────┼─────────────────────────────────────────────────────────┤
+│ Pinça                              │ Zoom; com zoom, a imagem acompanha a seta               │
+└────────────────────────────────────┴─────────────────────────────────────────────────────────┘
+
+- O botão 🖱 Touchpad na barra alterna para o toque direto antigo, e o app lembra a escolha.
+- "Arrastar" e "Touchpad" usam o mesmo gesto, então ligar um desliga o outro.
+
+Testei no seu celular pelo cabo USB: arrastei o dedo e a seta real do seu PC foi parar dentro do anel azul, como esperado. Enviei só movimentos, nenhum clique.
+
+Atualizei o APK em dist/, o README e o CHANGELOG. O Ubuntu não muda.
+
+Fique atento a duas coisas:
+- Ao conectar, a seta pula para o centro da tela no primeiro movimento, porque o app não sabe onde ela estava.
+- Num touchpad não dá para segurar o botão e arrastar ao mesmo tempo. Para mover janelas, use o modo "✋ Arrastar".
+
+Cooked for 2m 25s · done 16:36
+
+❯ No aplicativo Android, Ubuntu e Windows deveria exibir a versão do programa em alguma parte de fácil identificação
+
+Vou deixar a versão visível nos três: no Android, logo abaixo do título; no Ubuntu, no cabeçalho da janela; no Windows, como requisito da especificação, já que esse agente ainda será criado. Para não haver números divergentes, o Ubuntu e o .deb passam a ler a versão de um único lugar, o agent.py.
+
+  Searched for 1 pattern, ran 1 shell command
+
+O build-dist.sh agora para com erro se o versionName do Android não bater com o agent.py. Em seguida, passo a versão também para os scripts e a especificação de janela do Windows. · summary
+
+  Ran 1 shell command
+
+O build-android.bat tem as linhas em outra ordem. Ajusto para ele e aplico as alterações restantes, que não chegaram a rodar:
+
+  Ran 1 shell command
+
+Agora testo os três pontos: a trava de versões divergentes, o cabeçalho da janela do Ubuntu e a tela do celular.
+
+  Read 2 files, ran 1 shell command
+
+A versão agora aparece no Android e no Ubuntu. No Windows ficou como requisito da especificação, porque esse agente ainda não foi criado.
+
+┌─────────┬───────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│  Onde   │                                                 Como aparece                                                  │
+├─────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ Android │ "versão 0.1.0", em cinza, logo abaixo do título "VNC Ponte" na tela inicial. Já está instalado no seu celular │
+├─────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ Ubuntu  │ No cabeçalho da janela: "VNC Ponte", e embaixo "versão 0.1.0"                                                 │
+├─────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ Windows │ Requisito no Windows/CLAUDE.md: título da janela "VNC Ponte 0.1.0" mais uma linha de versão                   │
+└─────────┴───────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+Uma fonte só, para os números não divergirem:
+- A versão fica em VERSION = "0.1.0" no agent/agent.py.
+- A janela do Ubuntu, o .deb e os .bat do Windows leem dali. Os .bat usam esse número no nome do arquivo gerado.
+- O Android tem a própria versão no build.gradle.kts. Por isso o build-dist.sh agora para com erro se as duas forem diferentes. Simulei a divergência e a trava funcionou.
+- O CLAUDE.md explica como subir a versão.
+
+Os instaladores em dist/ já foram regerados.
+
+Para ver no Ubuntu:
+- Se você abre a janela pelo menu (código-fonte), basta fechar e abrir de novo.
+- Se instalou o .deb, reinstale. Como o número continua 0.1.0, precisa do --reinstall: sudo apt install --reinstall ./dist/vncponte_0.1.0_all.deb
+
+A leitura da versão nos .bat do Windows não foi testada, porque não tenho cmd.exe aqui. Se ela falhar, o arquivo gerado sai sem número no nome, mas a compilação continua.
+
+Brewed for 1m 12s · done 16:39
+
+❯ coloquei no 5G, quero ver funcionando pela ID
+
+  Ran 1 shell command
+
+O servidor de ID e o agente estão desligados; o PC provavelmente reiniciou. Por isso a porta 22116 aparece fechada de fora. Vou ligar os dois:
+
+  Ran 1 shell command
+
+Os dois estão no ar: a porta 22116 responde pelo endereço público, e a ID 594 147 555 está registrada. Agora abro o app no seu celular, confiro que ele está mesmo no 5G e conecto pela ID:
+
+  Read 1 file, ran 1 shell command
+
+Funcionou: o seu celular, no 5G, conectou no PC pela ID 594 147 555. A tela dele está mostrando o seu desktop ao vivo, a 8 fps.
+
+O que confirmei:
+- O celular está só na rede móvel, com endereços 10.x da operadora e sem Wi-Fi.
+- Pelo campo do servidor, já preenchido com ip.israelborges.com.br, o app consultou a ID. A senha salva foi preenchida sozinha.
+- O agente registrou a conexão vindo da operadora: visualizador conectado: ('187.60.55.236', ...).
+- Nenhum crash. A conexão continua aberta no seu celular para você testar.
+
+Por que não funcionava agora há pouco: o servidor de ID e o agente estavam desligados, provavelmente porque o PC reiniciou. Liguei os dois em segundo plano. Eles param se o PC reiniciar de novo.
+
+Ponto de atenção: a barra mostra "direto (38.224.144.31)", não "repetidor". Isso quer dizer que a porta 22118 também está aberta no seu roteador, e o celular entrou direto no PC pela internet. Funciona e fica mais rápido, mas a imagem da tela trafega sem criptografia, e qualquer pessoa pode tentar senhas nessa porta. Para ficar mais seguro, feche a 22118 no roteador e mantenha só a 22116. O app passa a usar o repetidor sozinho, mas a imagem continua sem criptografia até adicionarmos TLS.
+
+Não testei o caminho pelo repetidor, porque a conexão direta funcionou primeiro.
+
+Mais duas coisas:
+- O agente que liguei roda sem janela. Se você abrir o VNC Ponte pelo menu, vai dar erro de porta 22118 em uso. Para parar o agente: pkill -f "agent/agent.py"
+- Quer que eu crie serviços do systemd para o servidor de ID e o agente voltarem sozinhos depois de reiniciar o PC?
+
+Cogitated for 1m 5s · done 16:41
+● full  $2.14  last $0.47  4m 43s
+
+❯ /branch
+Branched session. You're now in the new one (c12cafc5-1235-4fd2-8cca-4ed63e1a0f5c). Back to the original: /resume fc1d5683-d432-4505-80c6-31cc4695b9f0 ("./ (Branch 4)"), or claude -r fc1d5683-d432-4505-80c6-31cc4695b9f0 in a new terminal.
+
+cd ~/Documentos/Projetos/VNC
+claude --resume c12cafc5-1235-4fd2-8cca-4ed63e1a0f5c
+
+
+
+
