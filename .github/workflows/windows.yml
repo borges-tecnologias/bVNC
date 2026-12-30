@@ -1,0 +1,60 @@
+# Gera o .exe numa máquina Windows do GitHub e anexa à Release.
+# Roda sozinho ao publicar uma Release; para repetir: gh workflow run windows.yml -f tag=vX.Y.Z
+name: Versão Windows
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag da Release (vX.Y.Z)
+        required: true
+permissions:
+  contents: write
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Compilar
+        shell: cmd
+        run: Windows\build-windows.bat
+      - name: Testar o .exe e a troca com ele aberto
+        shell: build\win-venv\Scripts\python.exe {0}
+        run: |
+          import glob, hashlib, os, pathlib, shutil, subprocess, sys, time
+          sys.path.insert(0, "agent")
+          import update
+          [built] = glob.glob("dist/bvnc-windows-*.exe")
+          assert update.VERSION in built and os.environ["TAG"] == "v" + update.VERSION, built
+          folder = pathlib.Path(os.environ["RUNNER_TEMP"], "troca")
+          folder.mkdir()
+          exe = folder / "bvnc.exe"
+          shutil.copy(built, exe)
+          def opens():
+              p = subprocess.Popen([str(exe)])
+              time.sleep(10)
+              assert p.poll() is None, "o programa fechou sozinho"
+              return p
+          def close(p):
+              subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], check=True)
+          first = opens()
+          source = pathlib.Path(built).resolve()
+          update.install_exe((source.as_uri(), hashlib.sha256(source.read_bytes()).hexdigest()), exe)
+          assert (folder / "bvnc.exe.old").exists()
+          close(first)
+          time.sleep(2)
+          second = opens()  # ao abrir, a versão nova apaga a antiga
+          assert not (folder / "bvnc.exe.old").exists()
+          close(second)
+          print("ok")
+      - name: Anexar à Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/bvnc-windows-*.exe --clobber

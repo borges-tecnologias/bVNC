@@ -48,6 +48,7 @@ dist/       instaladores gerados (versionados para download direto pelo GitHub)
   código-fonte da tag. O `.apk` precisa sair sempre da mesma máquina (ou com o mesmo `~/.android/debug.keystore`):
   com outra chave, o Android recusa a atualização.
   `gh release create vX.Y.Z dist/bvnc*X.Y.Z* --target main --title "bVNC X.Y.Z" --notes-file notas.md`
+  O `.exe` entra sozinho alguns minutos depois: `.github/workflows/windows.yml` compila, testa e anexa.
 
 ## Compilar e testar no Linux (Ubuntu 24.04+)
 
