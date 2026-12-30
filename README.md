@@ -14,7 +14,7 @@ Os instaladores e o código-fonte de cada versão ficam em [Releases](https://gi
 | Arquivo | Onde |
 |---|---|
 | `bvnc_0.3.1_all.deb` | Ubuntu 24.04+ com GNOME (Wayland) |
-| `vncponte-windows-0.2.0.exe` | Windows 10/11 (64 bits), sem instalação |
+| `bvnc-windows-0.3.1.exe` | Windows 10/11 (64 bits), sem instalação |
 | `bvnc-0.3.1.apk` | Android 11+ |
 
 **Ubuntu:**
@@ -29,7 +29,7 @@ Isso instala três comandos:
 | `bvnc-agent` | O mesmo agente, pelo terminal |
 | `bvnc-server` | Servidor de ID e repetidor |
 
-**Windows:** abra o `vncponte-windows-0.2.0.exe` e ligue **Permitir acesso a este computador**.
+**Windows:** abra o `bvnc-windows-0.3.1.exe` e ligue **Permitir acesso a este computador**.
 Na primeira vez, permita o acesso em "Redes privadas" quando o Firewall do Windows perguntar.
 O `.exe` não é assinado, então o SmartScreen pode avisar.
 
@@ -111,7 +111,7 @@ sudo ufw allow 22116/tcp          # só onde o servidor de ID roda
 | O quê | Linux | Windows |
 |---|---|---|
 | Os dois instaladores | `scripts/build-dist.sh` | — |
-| Versão Windows com janela | — | `Windows\build-windows.bat` |
+| Versão Windows com janela | GitHub Actions, ao publicar a Release | `Windows\build-windows.bat` |
 | Só o APK | `cd android && ./gradlew assembleDebug` | `Windows\build-android.bat` |
 | Servidor de ID | `python3 server/server.py` | `Windows\run-server.bat` |
 
