@@ -28,11 +28,11 @@ jobs:
         shell: pwsh
         run: |
           @'
-          import glob, hashlib, os, pathlib, shutil, subprocess, sys, time
+          import hashlib, os, pathlib, shutil, subprocess, sys, time
           sys.path.insert(0, "agent")
           import update
-          [built] = glob.glob("dist/bvnc-windows-*.exe")
-          assert update.VERSION in built and os.environ["TAG"] == "v" + update.VERSION, built
+          assert os.environ["TAG"] == "v" + update.VERSION, "a tag e agent.VERSION divergem"
+          built = f"dist/bvnc-windows-{update.VERSION}.exe"  # dist pode ter o da versao anterior
           folder = pathlib.Path(os.environ["RUNNER_TEMP"], "troca")
           folder.mkdir()
           exe = folder / "bvnc.exe"
@@ -60,4 +60,4 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" dist/bvnc-windows-*.exe --clobber
+        run: gh release upload "$TAG" "dist/bvnc-windows-${TAG#v}.exe" --clobber
