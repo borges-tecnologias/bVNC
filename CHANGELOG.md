@@ -10,6 +10,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 - Vídeo H.264 (`x264enc` / `vaapih264enc` no Ubuntu, `MediaCodec` no Android).
 - Vários monitores, área de transferência e áudio.
 
+## [0.3.2] - 2026-12-30
+
+### Corrigido
+- Windows: a janela abre sempre no centro da tela. Antes, o Windows a colocava cada vez mais para a direita e para baixo.
+
 ## [0.3.1] - 2026-12-29
 
 ### Alterado

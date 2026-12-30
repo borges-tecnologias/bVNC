@@ -13,13 +13,13 @@ Os instaladores e o código-fonte de cada versão ficam em [Releases](https://gi
 
 | Arquivo | Onde |
 |---|---|
-| `bvnc_0.3.1_all.deb` | Ubuntu 24.04+ com GNOME (Wayland) |
-| `bvnc-windows-0.3.1.exe` | Windows 10/11 (64 bits), sem instalação |
-| `bvnc-0.3.1.apk` | Android 11+ |
+| `bvnc_0.3.2_all.deb` | Ubuntu 24.04+ com GNOME (Wayland) |
+| `bvnc-windows-0.3.2.exe` | Windows 10/11 (64 bits), sem instalação |
+| `bvnc-0.3.2.apk` | Android 11+ |
 
 **Ubuntu:**
 ```bash
-sudo apt install ./dist/bvnc_0.3.1_all.deb
+sudo apt install ./dist/bvnc_0.3.2_all.deb
 ```
 Isso instala três comandos:
 
@@ -29,11 +29,11 @@ Isso instala três comandos:
 | `bvnc-agent` | O mesmo agente, pelo terminal |
 | `bvnc-server` | Servidor de ID e repetidor |
 
-**Windows:** abra o `bvnc-windows-0.3.1.exe` e ligue **Permitir acesso a este computador**.
+**Windows:** abra o `bvnc-windows-0.3.2.exe` e ligue **Permitir acesso a este computador**.
 Na primeira vez, permita o acesso em "Redes privadas" quando o Firewall do Windows perguntar.
 O `.exe` não é assinado, então o SmartScreen pode avisar.
 
-**Android:** copie o `.apk` para o celular e abra, ou `adb install dist/bvnc-0.3.1.apk`.
+**Android:** copie o `.apk` para o celular e abra, ou `adb install dist/bvnc-0.3.2.apk`.
 O APK é assinado com chave de *debug*, então o Android pede para permitir instalar de fonte desconhecida.
 
 ## Usar

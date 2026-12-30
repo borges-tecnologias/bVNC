@@ -93,7 +93,7 @@ Windows\build-android.bat
 O script acha o JDK do Android Studio (ou usa `JAVA_HOME`) e o SDK em
 `%LOCALAPPDATA%\Android\Sdk` (ou `ANDROID_HOME`), escreve `android\local.properties`, compila
 e copia para `dist\bvnc-<versão>.apk`. Instale com
-`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb install -r dist\bvnc-0.3.1.apk`.
+`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb install -r dist\bvnc-0.3.2.apk`.
 
 Pelo Android Studio: *File → Open → pasta `android`* e depois *Build → Build APK(s)*.
 

@@ -32,7 +32,7 @@ if sys.platform == "win32":
 else:
     from portal import ScreenSession, PortalError
 
-VERSION = "0.3.1"  # única fonte da versão no Ubuntu/Windows: o build-dist.sh lê daqui
+VERSION = "0.3.2"  # única fonte da versão no Ubuntu/Windows: o build-dist.sh lê daqui
 T_JSON = 1
 T_BIN = 2
 MAX_LEN = 1024 * 1024

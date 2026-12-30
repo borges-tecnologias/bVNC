@@ -163,12 +163,23 @@ class Window:
         root.title(f"bVNC {VERSION}")
         root.resizable(False, False)
         self.main = None
+        root.withdraw()  # só aparece pronta e no lugar certo
         self._build()
+        self._center()
+        root.deiconify()
+        dark_title_bar(root, self.dark)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.after(100, self._poll)
         if FROZEN:
             update.remove_old_exe(sys.executable)
         self.check_updates(asked=False)
+
+    def _center(self):
+        """Sem posição definida, o Windows abre cada vez mais para a direita e para baixo."""
+        self.root.update_idletasks()
+        x = (self.root.winfo_screenwidth() - self.root.winfo_reqwidth()) // 2
+        y = (self.root.winfo_screenheight() - self.root.winfo_reqheight()) // 2 - self.p(40)  # barra de tarefas
+        self.root.geometry(f"+{max(0, x)}+{max(0, y)}")
 
     # ------------------------------------------------------------ tema
     def p(self, n):
