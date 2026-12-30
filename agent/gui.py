@@ -35,6 +35,7 @@ class Window(Adw.ApplicationWindow):
         self.viewers = 0
         self.restarting = False
         self.release = None  # (versão, instalador) da última Release
+        self.updating = False
 
         page = Adw.PreferencesPage()
 
@@ -87,9 +88,6 @@ class Window(Adw.ApplicationWindow):
 
         view = Adw.ToolbarView()
         header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title="bVNC", subtitle=f"versão {VERSION}"))
-        self.update_btn = Gtk.Button(label="Atualização", tooltip_text="Verificar atualizações")
-        self.update_btn.connect("clicked", lambda *_: self._check_updates(asked=True))
-        header.pack_start(self.update_btn)
         header.pack_end(self._icon_button("emblem-system-symbolic", "Ajustes", self._show_settings))
         view.add_top_bar(header)
         self.banner = Adw.Banner(button_label="Atualizar")
@@ -191,14 +189,16 @@ class Window(Adw.ApplicationWindow):
     def _check_updates(self, asked):
         """Ao abrir (asked=False), só a faixa avisa. Pelo botão, a resposta sempre aparece."""
         def done(release, error):
-            self.update_btn.set_sensitive(True)
             if release:
                 self.release = release
                 self._refresh_banner()
             if asked:
                 self._show_update(error or update.message(release[0]))
 
-        self.update_btn.set_sensitive(False)
+        if self.updating:
+            return
+        if asked:
+            self._toast("Verificando atualizações…")
         self._background(update.published_version, done)
 
     def _can_update(self):
@@ -221,10 +221,13 @@ class Window(Adw.ApplicationWindow):
         dialog.present(self)
 
     def _update(self):
+        if self.updating:
+            return
+        self.updating = True
         version, installer = self.release
 
         def done(_result, error):
-            self.update_btn.set_sensitive(True)
+            self.updating = False
             if error:
                 self._refresh_banner()
                 self._show_update(error)
@@ -233,7 +236,6 @@ class Window(Adw.ApplicationWindow):
             app.reopen = True
             app.quit()
 
-        self.update_btn.set_sensitive(False)
         self.banner.set_title(f"Baixando e instalando a versão {version}…")
         self.banner.set_button_label(None)
         self.banner.set_revealed(True)
@@ -326,6 +328,18 @@ class Window(Adw.ApplicationWindow):
         pw_row.connect("apply", on_password)
         safety.add(pw_row)
         page.add(safety)
+
+        def on_check(*_):
+            dialog.close()  # a resposta e o andamento aparecem na janela principal
+            self._check_updates(asked=True)
+
+        updates = Adw.PreferencesGroup(title="Atualização")
+        check_btn = Gtk.Button(label="Verificar atualizações", valign=Gtk.Align.CENTER)
+        check_btn.connect("clicked", on_check)
+        version_row = Adw.ActionRow(title="Versão", subtitle=VERSION, activatable_widget=check_btn)
+        version_row.add_suffix(check_btn)
+        updates.add(version_row)
+        page.add(updates)
         dialog.add(page)
         dialog.present(self)
 

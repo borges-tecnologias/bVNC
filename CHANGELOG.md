@@ -10,6 +10,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 - Vídeo H.264 (`x264enc` / `vaapih264enc` no Ubuntu, `MediaCodec` no Android).
 - Vários monitores, área de transferência e áudio.
 
+## [0.3.1] - 2026-12-29
+
+### Alterado
+- Janelas do Ubuntu e do Windows: o botão de atualização saiu do topo e foi para **Ajustes › Atualização**.
+  A faixa que avisa sobre versão nova continua no topo. No app Android, nada mudou.
+
 ## [0.3.0] - 2026-12-29
 
 ### Adicionado

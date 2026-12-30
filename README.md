@@ -13,13 +13,13 @@ Os instaladores e o código-fonte de cada versão ficam em [Releases](https://gi
 
 | Arquivo | Onde |
 |---|---|
-| `bvnc_0.3.0_all.deb` | Ubuntu 24.04+ com GNOME (Wayland) |
+| `bvnc_0.3.1_all.deb` | Ubuntu 24.04+ com GNOME (Wayland) |
 | `vncponte-windows-0.2.0.exe` | Windows 10/11 (64 bits), sem instalação |
-| `bvnc-0.3.0.apk` | Android 11+ |
+| `bvnc-0.3.1.apk` | Android 11+ |
 
 **Ubuntu:**
 ```bash
-sudo apt install ./dist/bvnc_0.3.0_all.deb
+sudo apt install ./dist/bvnc_0.3.1_all.deb
 ```
 Isso instala três comandos:
 
@@ -33,7 +33,7 @@ Isso instala três comandos:
 Na primeira vez, permita o acesso em "Redes privadas" quando o Firewall do Windows perguntar.
 O `.exe` não é assinado, então o SmartScreen pode avisar.
 
-**Android:** copie o `.apk` para o celular e abra, ou `adb install dist/bvnc-0.3.0.apk`.
+**Android:** copie o `.apk` para o celular e abra, ou `adb install dist/bvnc-0.3.1.apk`.
 O APK é assinado com chave de *debug*, então o Android pede para permitir instalar de fonte desconhecida.
 
 ## Usar
@@ -47,8 +47,8 @@ O APK é assinado com chave de *debug*, então o Android pede para permitir inst
 
 ### Atualizar
 
-O bVNC verifica sozinho, ao abrir, se há versão nova em Releases. O botão **Atualização**, no topo
-esquerdo, verifica na hora. Se houver, **Atualizar** baixa, confere e instala:
+O bVNC verifica sozinho, ao abrir, se há versão nova em Releases. Para verificar na hora:
+**Ajustes › Verificar atualizações** no computador, ou **Atualização**, no topo do app, no celular. Se houver, **Atualizar** baixa, confere e instala:
 
 - **Ubuntu:** pede a senha de administrador e reabre o programa.
 - **Windows:** troca o próprio `.exe`, que mantém o nome do arquivo, e reabre o programa.

@@ -168,7 +168,7 @@ class Window:
         root.after(100, self._poll)
         if FROZEN:
             update.remove_old_exe(sys.executable)
-        self._check_updates(asked=False)
+        self.check_updates(asked=False)
 
     # ------------------------------------------------------------ tema
     def p(self, n):
@@ -252,12 +252,10 @@ class Window:
 
         head = ttk.Frame(main, style="Page.TFrame")
         head.grid(sticky="ew")
-        head.columnconfigure(1, weight=1)
-        ttk.Button(head, text="Atualização", command=lambda: self._check_updates(asked=True)).grid(
-            row=0, column=0, rowspan=2, padx=(0, self.p(12)))
-        ttk.Label(head, text="bVNC", style="Title.TLabel").grid(row=0, column=1, sticky="w")
-        ttk.Label(head, text=f"versão {VERSION}", style="Page.TLabel").grid(row=1, column=1, sticky="w")
-        ttk.Button(head, text="Ajustes", command=lambda: Settings(self)).grid(row=0, column=2, rowspan=2)
+        head.columnconfigure(0, weight=1)
+        ttk.Label(head, text="bVNC", style="Title.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(head, text=f"versão {VERSION}", style="Page.TLabel").grid(row=1, column=0, sticky="w")
+        ttk.Button(head, text="Ajustes", command=lambda: Settings(self)).grid(row=0, column=1, rowspan=2)
         if self.release and update.is_newer(self.release[0]):
             box = ttk.Frame(main, style="Card.TFrame", padding=self.p(12))
             box.grid(sticky="ew", pady=(self.p(12), 0))
@@ -381,7 +379,7 @@ class Window:
             self.events.put((lambda: done(result, error), None))
         threading.Thread(target=run, daemon=True).start()
 
-    def _check_updates(self, asked):
+    def check_updates(self, asked):
         """Ao abrir (asked=False), só a faixa avisa. Pelo botão, a resposta sempre aparece."""
         def done(release, error):
             if release and release != self.release:
@@ -631,7 +629,16 @@ class Settings(Dialog):
             "Deixe vazio e salve para voltar à senha gerada automaticamente."))
         self.message.grid(row=3, columnspan=3, sticky="w", pady=(p(6), 0))
         box.columnconfigure(0, weight=1)
+
+        box = win._card(self.body, "Atualização")
+        ttk.Label(box, text=f"Versão {VERSION}").grid(row=2, column=0, sticky="w")
+        ttk.Button(box, text="Verificar atualizações", command=self._check_updates).grid(row=2, column=1)
+        box.columnconfigure(0, weight=1)
         self.close_button()
+
+    def _check_updates(self):
+        self.top.destroy()  # a resposta e o andamento aparecem na janela principal
+        self.win.check_updates(asked=True)
 
     def _apply(self, changed):
         self.win.set_appearance(theme=self.theme.get(), accent=self.accent.get())
