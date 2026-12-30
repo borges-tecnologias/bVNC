@@ -27,9 +27,12 @@ import struct
 import sys
 from pathlib import Path
 
-from portal import ScreenSession, PortalError
+if sys.platform == "win32":
+    from winscreen import ScreenSession, PortalError
+else:
+    from portal import ScreenSession, PortalError
 
-VERSION = "0.1.0"  # única fonte da versão no Ubuntu/Windows: o build-dist.sh lê daqui
+VERSION = "0.3.0"  # única fonte da versão no Ubuntu/Windows: o build-dist.sh lê daqui
 T_JSON = 1
 T_BIN = 2
 MAX_LEN = 1024 * 1024
@@ -38,7 +41,10 @@ DISCOVERY_PORT = 22119
 DISCOVERY_MAGIC = b"VNCP?"
 MAX_INFLIGHT = 2  # quadros enviados sem confirmação (controle de fluxo)
 
-CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "vncponte"
+if sys.platform == "win32":
+    CONFIG_DIR = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "vncponte"
+else:
+    CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "vncponte"
 CONFIG_FILE = CONFIG_DIR / "config.json"
 
 log = logging.getLogger("agent")
@@ -73,7 +79,16 @@ def load_config():
 def save_config(cfg):
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     CONFIG_FILE.write_text(json.dumps(cfg, indent=2))
-    CONFIG_FILE.chmod(0o600)
+    if sys.platform != "win32":  # no Windows, %APPDATA% já é só do usuário
+        CONFIG_FILE.chmod(0o600)
+
+
+def update_config(cfg, **changes):
+    """Grava só os campos indicados. A janela e o agente escrevem no mesmo arquivo:
+    regravar a cópia inteira de um apagaria o que o outro mudou."""
+    cfg.update(load_config())
+    cfg.update(changes)
+    save_config(cfg)
 
 
 def lan_ips():
@@ -225,8 +240,7 @@ class Agent:
                 await writer.drain()
                 _, resp = await asyncio.wait_for(read_msg(reader), 10)
                 if resp.get("t") == "error" and resp.get("reason") == "id_em_uso":
-                    self.cfg["id"] = gen_id()
-                    save_config(self.cfg)
+                    update_config(self.cfg, id=gen_id())
                     log.warning("ID já usada por outra máquina; nova ID: %s", self.cfg["id"])
                     writer.close()
                     continue
@@ -290,8 +304,7 @@ async def run(args, cfg):
     except PortalError as e:
         sys.exit(f"Não foi possível compartilhar a tela: {e}")
     if screen.restore_token and screen.restore_token != cfg.get("restore_token"):
-        cfg["restore_token"] = screen.restore_token
-        save_config(cfg)
+        update_config(cfg, restore_token=screen.restore_token)
 
     print_identity(cfg)
     agent = Agent(cfg, screen, args.server)

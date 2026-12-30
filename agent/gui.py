@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
-Janela do VNC Ponte para o Ubuntu (GTK4 + libadwaita).
+Janela do bVNC para o Ubuntu (GTK4 + libadwaita).
 
 Mostra ID e senha, liga/desliga o compartilhamento e exibe o estado.
 O agente roda como processo filho (agent.py) e o estado vem do log dele:
 assim o loop GLib da janela não disputa com o loop do portal, que roda em
 outra thread dentro do agente.
 """
+import os
 import sys
+import threading
 from pathlib import Path
 
 import gi
@@ -15,46 +17,30 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from agent import VERSION, gen_password, lan_ips, load_config, save_config  # noqa: E402
+import prefs  # noqa: E402
+import qr  # noqa: E402
+import update  # noqa: E402
+from agent import VERSION, gen_password, lan_ips, load_config, update_config  # noqa: E402
+from events import parse_event  # noqa: E402
 
 AGENT = str(Path(__file__).with_name("agent.py"))
 DEFAULT_SERVER = "ip.israelborges.com.br"
 
 
-def parse_event(line):
-    """Linha do log do agente -> (campo, valor) para a interface, ou None."""
-    rules = [
-        ("tela compartilhada", ("screen", "Compartilhada")),
-        ("Aguardando permissão", ("screen", "Aguardando permissão do GNOME…")),
-        ("Não foi possível compartilhar", ("error", line.split(": ", 1)[-1])),
-        ("Address already in use", ("error", "Porta 22118 em uso: já existe um agente rodando.")),
-        ("registrado no servidor", ("server", "Conectado")),
-        ("sem conexão com o servidor", ("server", "Sem conexão (tentando de novo)")),
-        ("ID já usada", ("reload", None)),
-        ("visualizador conectado", ("viewer", +1)),
-        ("visualizador desconectado", ("viewer", -1)),
-        ("senha errada", ("event", "Tentativa com senha errada")),
-        ("sessão de compartilhamento encerrada", ("screen", "Encerrada pelo sistema")),
-    ]
-    for needle, ev in rules:
-        if needle.lower() in line.lower():
-            return ev
-    return None
-
-
 class Window(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="VNC Ponte", default_width=440)
+        super().__init__(application=app, title="bVNC", default_width=440)
         self.cfg = load_config()
         self.proc = None
         self.viewers = 0
         self.restarting = False
+        self.release = None  # (versão, instalador) da última Release
 
         page = Adw.PreferencesPage()
 
         # --- identidade
         ident = Adw.PreferencesGroup(title="Este computador",
-                                     description="Informe a ID e a senha no app do celular.")
+                                     description="Leia o QR Code com o app do celular ou digite a ID e a senha.")
         self.id_row = Adw.ActionRow(title="ID", subtitle_selectable=True)
         self.id_row.add_css_class("property")
         self.id_row.add_suffix(self._icon_button("edit-copy-symbolic", "Copiar ID",
@@ -66,11 +52,14 @@ class Window(Adw.ApplicationWindow):
         self.pw_row.add_suffix(self.eye)
         self.pw_row.add_suffix(self._icon_button("edit-copy-symbolic", "Copiar senha",
                                                  lambda *_: self._copy(self.cfg["password"])))
-        self.pw_row.add_suffix(self._icon_button("view-refresh-symbolic", "Gerar nova senha",
-                                                 self._new_password))
+        self.new_btn = self._icon_button("view-refresh-symbolic", "Gerar nova senha", self._new_password)
+        self.pw_row.add_suffix(self.new_btn)
         ip_row = Adw.ActionRow(title="IP na rede local", subtitle=", ".join(lan_ips()) or "?")
         ip_row.add_css_class("property")
-        for r in (self.id_row, self.pw_row, ip_row):
+        qr_btn = Gtk.Button(label="Mostrar QR Code", margin_top=12)
+        qr_btn.add_css_class("suggested-action")
+        qr_btn.connect("clicked", self._show_qr)
+        for r in (self.id_row, self.pw_row, ip_row, qr_btn):
             ident.add(r)
         page.add(ident)
 
@@ -97,12 +86,25 @@ class Window(Adw.ApplicationWindow):
         page.add(state)
 
         view = Adw.ToolbarView()
-        view.add_top_bar(Adw.HeaderBar(title_widget=Adw.WindowTitle(title="VNC Ponte", subtitle=f"versão {VERSION}")))
+        header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title="bVNC", subtitle=f"versão {VERSION}"))
+        self.update_btn = Gtk.Button(label="Atualização", tooltip_text="Verificar atualizações")
+        self.update_btn.connect("clicked", lambda *_: self._check_updates(asked=True))
+        header.pack_start(self.update_btn)
+        header.pack_end(self._icon_button("emblem-system-symbolic", "Ajustes", self._show_settings))
+        view.add_top_bar(header)
+        self.banner = Adw.Banner(button_label="Atualizar")
+        self.banner.connect("button-clicked", lambda *_: self._update())
+        view.add_top_bar(self.banner)
         self.toasts = Adw.ToastOverlay(child=page)
         view.set_content(self.toasts)
         self.set_content(view)
+        self.css = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self._apply_appearance()
         self._refresh_identity()
         self.connect("close-request", lambda *_: self._stop() or False)
+        self._check_updates(asked=False)
 
     # ------------------------------------------------------------ helpers de UI
     def _icon_button(self, icon, tip, cb):
@@ -128,6 +130,8 @@ class Window(Adw.ApplicationWindow):
         i = self.cfg["id"]
         self.id_row.set_subtitle(f"{i[:3]} {i[3:6]} {i[6:]}")
         self.pw_row.set_subtitle(self.cfg["password"] if self.pw_visible else "••••••••")
+        # Com senha fixa, ela só muda nos Ajustes.
+        self.new_btn.set_sensitive(not self.cfg.get("password_fixed"))
 
     def _toggle_pw(self, *_):
         self.pw_visible = not self.pw_visible
@@ -135,19 +139,195 @@ class Window(Adw.ApplicationWindow):
         self._refresh_identity()
 
     def _new_password(self, *_):
-        self.cfg = load_config()  # o agente pode ter trocado a ID
-        self.cfg["password"] = gen_password()
-        save_config(self.cfg)
-        self._refresh_identity()
+        self._set_password(gen_password(), fixed=False)
         self._toast("Nova senha gerada")
+
+    def _set_password(self, password, fixed):
+        update_config(self.cfg, password=password, password_fixed=fixed)
+        self._refresh_identity()
         self._restart()  # o agente lê a senha só ao iniciar
 
     def _on_server_apply(self, row):
-        self.cfg = load_config()
-        self.cfg["server"] = row.get_text().strip()
-        save_config(self.cfg)
+        update_config(self.cfg, server=row.get_text().strip())
         self._toast("Servidor salvo")
         self._restart()
+
+    def _server(self):
+        return self.cfg.get("server", DEFAULT_SERVER).strip()
+
+    # ------------------------------------------------------------ QR Code
+    def _show_qr(self, *_):
+        try:
+            side, rgb = qr.to_rgb(qr.encode(prefs.qr_text(self.cfg, self._server(), lan_ips())), 320)
+        except ValueError:
+            self._toast("Endereço do servidor longo demais para o QR Code")
+            return
+        texture = Gdk.MemoryTexture.new(side, side, Gdk.MemoryFormat.R8G8B8, GLib.Bytes.new(rgb), side * 3)
+        picture = Gtk.Picture(paintable=texture, can_shrink=False, halign=Gtk.Align.CENTER,
+                              alternative_text="QR Code com a ID, a senha e o servidor")
+        text = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=38, label=(
+            "No app do celular, toque em “Ler QR Code” e aponte a câmera. A ID, a senha e o servidor "
+            "são preenchidos sozinhos.\n\nQuem fotografar este código pode controlar este computador."))
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18,
+                      margin_top=12, margin_bottom=24, margin_start=24, margin_end=24)
+        box.append(picture)
+        box.append(text)
+        view = Adw.ToolbarView(content=box)
+        view.add_top_bar(Adw.HeaderBar())
+        Adw.Dialog(title="QR Code de acesso", child=view).present(self)
+
+    # ------------------------------------------------------------ atualização
+    def _background(self, work, done):
+        """Roda work() fora da thread da janela e chama done(resultado, erro) nela."""
+        def run():
+            result = error = None
+            try:
+                result = work()
+            except update.UpdateError as e:
+                error = str(e)
+            GLib.idle_add(done, result, error)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _check_updates(self, asked):
+        """Ao abrir (asked=False), só a faixa avisa. Pelo botão, a resposta sempre aparece."""
+        def done(release, error):
+            self.update_btn.set_sensitive(True)
+            if release:
+                self.release = release
+                self._refresh_banner()
+            if asked:
+                self._show_update(error or update.message(release[0]))
+
+        self.update_btn.set_sensitive(False)
+        self._background(update.published_version, done)
+
+    def _can_update(self):
+        return bool(self.release and self.release[1] and update.is_newer(self.release[0]))
+
+    def _refresh_banner(self):
+        self.banner.set_title(update.message(self.release[0]))
+        self.banner.set_button_label("Atualizar" if self._can_update() else None)
+        self.banner.set_revealed(update.is_newer(self.release[0]))
+
+    def _show_update(self, text):
+        dialog = Adw.AlertDialog(heading="Atualização", body=text)
+        dialog.add_response("close", "Fechar")
+        if self._can_update():
+            dialog.set_body(f"{text}\n\nO bVNC baixa, instala e abre de novo sozinho. "
+                            "O acesso remoto é desligado; ligue de novo depois.")
+            dialog.add_response("update", "Atualizar")
+            dialog.set_response_appearance("update", Adw.ResponseAppearance.SUGGESTED)
+            dialog.connect("response::update", lambda *_: self._update())
+        dialog.present(self)
+
+    def _update(self):
+        version, installer = self.release
+
+        def done(_result, error):
+            self.update_btn.set_sensitive(True)
+            if error:
+                self._refresh_banner()
+                self._show_update(error)
+                return
+            app = self.get_application()
+            app.reopen = True
+            app.quit()
+
+        self.update_btn.set_sensitive(False)
+        self.banner.set_title(f"Baixando e instalando a versão {version}…")
+        self.banner.set_button_label(None)
+        self.banner.set_revealed(True)
+        self._background(lambda: update.install_deb(installer), done)
+
+    # ------------------------------------------------------------ ajustes
+    def _apply_appearance(self):
+        scheme = {"dark": Adw.ColorScheme.FORCE_DARK, "light": Adw.ColorScheme.FORCE_LIGHT,
+                  "system": Adw.ColorScheme.DEFAULT}[prefs.theme(self.cfg)]
+        Adw.StyleManager.get_default().set_color_scheme(scheme)
+        bg = prefs.accent(self.cfg)
+        fg = prefs.text_on(bg)
+        css = (f"@define-color accent_bg_color {bg};\n@define-color accent_fg_color {fg};\n"
+               f"@define-color accent_color {bg};\n")
+        if (Adw.get_major_version(), Adw.get_minor_version()) >= (1, 6):  # passou a usar variáveis CSS
+            css += f":root {{ --accent-bg-color: {bg}; --accent-fg-color: {fg}; }}\n"
+        self.css.load_from_data(css, -1)
+
+    def _show_settings(self, *_):
+        page = Adw.PreferencesPage()
+        look = Adw.PreferencesGroup(title="Aparência")
+        themes = [value for value, _ in prefs.THEMES]
+        theme_row = Adw.ComboRow(title="Tema", model=Gtk.StringList.new([name for _, name in prefs.THEMES]))
+        theme_row.set_selected(themes.index(prefs.theme(self.cfg)))
+
+        def set_look(**changes):
+            update_config(self.cfg, **changes)
+            self._apply_appearance()
+
+        theme_row.connect("notify::selected", lambda r, _p: set_look(theme=themes[r.get_selected()]))
+        look.add(theme_row)
+
+        colors = [value for value, _ in prefs.ACCENTS]
+        names = [name for _, name in prefs.ACCENTS] + ["Personalizada"]
+        color_row = Adw.ComboRow(title="Cor", model=Gtk.StringList.new(names))
+        rgba = Gdk.RGBA()
+        rgba.parse(prefs.accent(self.cfg))
+        picker = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(title="Escolha a cor", with_alpha=False),
+                                       rgba=rgba, valign=Gtk.Align.CENTER, tooltip_text="Escolher outra cor")
+
+        def index_of(color):
+            return colors.index(color) if color in colors else len(colors)
+
+        def on_preset(row, _pspec):
+            i = row.get_selected()
+            if i < len(colors) and colors[i] != prefs.accent(self.cfg):
+                new = Gdk.RGBA()
+                new.parse(colors[i])
+                picker.set_rgba(new)  # on_pick grava
+
+        def on_pick(button, _pspec):
+            c = button.get_rgba()
+            color = "#" + "".join(f"{round(v * 255):02x}" for v in (c.red, c.green, c.blue))
+            set_look(accent=color)
+            color_row.set_selected(index_of(color))
+
+        color_row.set_selected(index_of(prefs.accent(self.cfg)))
+        color_row.connect("notify::selected", on_preset)
+        picker.connect("notify::rgba", on_pick)
+        pick_row = Adw.ActionRow(title="Escolher outra cor", activatable_widget=picker)
+        pick_row.add_suffix(picker)
+        look.add(color_row)
+        look.add(pick_row)
+        page.add(look)
+
+        hint = (f"Fica valendo para sempre, até você mudar aqui. De {prefs.MIN_PASSWORD} a "
+                f"{prefs.MAX_PASSWORD} caracteres. Deixe vazio para voltar à senha automática.")
+        safety = Adw.PreferencesGroup(title="Senha fixa", description=hint)
+        pw_row = Adw.PasswordEntryRow(title="Senha fixa", show_apply_button=True)
+        if self.cfg.get("password_fixed"):
+            pw_row.set_text(self.cfg["password"])
+        dialog = Adw.PreferencesDialog(title="Ajustes")
+
+        def on_password(row):
+            password = row.get_text()
+            error = prefs.password_error(password) if password else None
+            if error:
+                row.add_css_class("error")
+                dialog.add_toast(Adw.Toast(title=error, timeout=4))
+                return
+            row.remove_css_class("error")
+            if password:
+                self._set_password(password, fixed=True)
+                dialog.add_toast(Adw.Toast(title="Senha fixa salva", timeout=3))
+            else:
+                if self.cfg.get("password_fixed"):
+                    self._set_password(gen_password(), fixed=False)
+                dialog.add_toast(Adw.Toast(title="Senha automática ligada", timeout=3))
+
+        pw_row.connect("apply", on_password)
+        safety.add(pw_row)
+        page.add(safety)
+        dialog.add(page)
+        dialog.present(self)
 
     # ------------------------------------------------------------ processo do agente
     def _on_switch(self, row, _pspec):
@@ -160,7 +340,7 @@ class Window(Adw.ApplicationWindow):
 
     def _start(self):
         argv = [sys.executable, "-u", AGENT]
-        server = self.cfg.get("server", DEFAULT_SERVER).strip()
+        server = self._server()
         if server:
             argv += ["--server", server]
         self.viewers = 0
@@ -225,7 +405,10 @@ def main():
     app.connect("activate", lambda a: (a.get_active_window() or Window(a)).present())
     # Cobre saídas sem fechar a janela (Ctrl+Q, app.quit): não deixa o agente órfão.
     app.connect("shutdown", lambda a: [w._stop() for w in a.get_windows()])
+    app.reopen = False
     app.run(None)
+    if app.reopen:  # atualizado: abre a versão que acabou de ser instalada
+        os.execv("/usr/bin/bvnc", ["bvnc"])
 
 
 if __name__ == "__main__":

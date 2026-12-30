@@ -7,20 +7,37 @@
     android:padding="20dp"
     android:background="#101820">
 
-    <TextView
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="VNC Ponte"
-        android:textColor="#FFFFFF"
-        android:textSize="26sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/version"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textColor="#7F8C99"
-        android:layout_marginBottom="16dp" />
+        android:layout_marginBottom="16dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <Button
+            android:id="@+id/update"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:text="Atualização" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/app_name"
+                android:textColor="#FFFFFF"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/version"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="#7F8C99" />
+        </LinearLayout>
+    </LinearLayout>
 
     <TextView style="@style/Label" android:text="ID ou IP do computador" />
     <EditText
@@ -30,10 +47,25 @@
         android:inputType="text" />
 
     <TextView style="@style/Label" android:text="Senha" />
-    <EditText
-        android:id="@+id/password"
-        style="@style/Field"
-        android:inputType="textPassword" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <EditText
+            android:id="@+id/password"
+            style="@style/Field"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:inputType="textPassword" />
+        <ImageButton
+            android:id="@+id/show_password"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_eye"
+            android:contentDescription="@string/show_password" />
+    </LinearLayout>
 
     <CheckBox
         android:id="@+id/save_password"
@@ -60,12 +92,24 @@
         android:lineSpacingExtra="2dp"
         android:text="@string/ports_help" />
 
-    <Button
-        android:id="@+id/connect"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="Conectar" />
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/connect"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:text="Conectar" />
+        <Button
+            android:id="@+id/scan_qr"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:text="Ler QR Code" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/status"

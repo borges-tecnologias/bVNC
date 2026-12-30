@@ -270,7 +270,8 @@ class ViewerActivity : Activity(), RemoteView.Listener {
             }
         } catch (e: Exception) {
             if (!closing) {
-                setResult(RESULT_CANCELED, Intent().putExtra("error", "Erro: ${e.message ?: e.javaClass.simpleName}"))
+                setResult(RESULT_CANCELED, Intent().putExtra("error", "Erro: ${e.message ?: e.javaClass.simpleName}")
+                    .putExtra("wrong_password", e is WrongPasswordException))
                 runOnUiThread { finish() }
             }
         }

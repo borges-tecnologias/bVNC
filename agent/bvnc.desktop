@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=VNC Ponte
+Name=bVNC
 Comment=Permitir acesso remoto a este computador
-Exec=vncponte
+Exec=bvnc
 Icon=preferences-desktop-remote-desktop
 Terminal=false
 Categories=Network;RemoteAccess;

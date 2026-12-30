@@ -35,7 +35,7 @@ if errorlevel 1 (
 popd
 
 if not exist "%ROOT%\dist" mkdir "%ROOT%\dist"
-copy /y "%ROOT%\android\app\build\outputs\apk\debug\app-debug.apk" "%ROOT%\dist\vncponte-%VERSION%.apk" >nul
+copy /y "%ROOT%\android\app\build\outputs\apk\debug\app-debug.apk" "%ROOT%\dist\bvnc-%VERSION%.apk" >nul
 echo.
-echo APK pronto: dist\vncponte-%VERSION%.apk
+echo APK pronto: dist\bvnc-%VERSION%.apk
 endlocal

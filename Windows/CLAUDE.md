@@ -3,7 +3,7 @@
 Instruções para o Claude Code no Windows. Leia também o `CLAUDE.md` da raiz e o `ARQUITETO.md`.
 
 **Objetivo:** permitir que o app Android controle um PC com **Windows 10/11**, com uma janela
-igual à do Ubuntu (`agent/gui.py`), empacotada em `dist\vncponte-windows-<versão>.exe` por
+igual à do Ubuntu (`agent/gui.py`), empacotada em `dist\bvnc-windows-<versão>.exe` por
 `Windows\build-windows.bat`.
 
 **Regra principal:** o protocolo, o servidor e o app Android **não mudam**. Só a captura, a
@@ -85,7 +85,7 @@ Mesmas funções de `agent/gui.py`, com o mesmo texto em português:
 - Defina `PYTHONUNBUFFERED=1` no ambiente do filho, para o log chegar na hora.
 - Para parar o agente: `proc.terminate()`. Ao fechar a janela, pare o agente sempre (não deixe órfão).
 - Trocar a senha ou o servidor reinicia o agente.
-- **Versão visível:** título da janela `VNC Ponte <versão>` e uma linha "versão <versão>" abaixo
+- **Versão visível:** título da janela `bVNC <versão>` e uma linha "versão <versão>" abaixo
   do título, ambos com `agent.VERSION`. Nunca escreva o número à mão.
 - Acessibilidade: todos os controles alcançáveis por Tab, com rótulos de texto.
 
@@ -95,8 +95,8 @@ Mesmas funções de `agent/gui.py`, com o mesmo texto em português:
 Windows\build-windows.bat
 ```
 Ele cria `build\win-venv`, instala `Windows\requirements.txt`, roda os testes e gera
-`dist\vncponte-windows-<versão>.exe` com
-`pyinstaller --onefile --windowed --name vncponte-windows-<versão> --paths agent agent\gui_win.py`.
+`dist\bvnc-windows-<versão>.exe` com
+`pyinstaller --onefile --windowed --name bvnc-windows-<versão> --paths agent agent\gui_win.py`.
 
 Teste manual de aceitação:
 1. Abra o `.exe`. Na primeira vez em que o agente escutar na porta, o Windows Defender pergunta: permita em "Redes privadas".
@@ -104,7 +104,7 @@ Teste manual de aceitação:
 3. De outra máquina: `python tools/test_client.py IP_DO_PC --password SENHA` recebe quadros.
 4. No app Android, toque em **Buscar**: o PC aparece; conecte, clique, digite "olá" e use as setas.
 5. Com escala de tela em 150%, um toque no app clica exatamente no ponto tocado.
-6. Feche a janela: nenhum `vncponte-windows*.exe` continua no Gerenciador de Tarefas.
+6. Feche a janela: nenhum `bvnc-windows*.exe` continua no Gerenciador de Tarefas.
 
 ## Limitações conhecidas (documente no CHANGELOG)
 

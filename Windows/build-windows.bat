@@ -1,6 +1,6 @@
 @echo off
 rem ======================================================================
-rem  VNC Ponte - versao Windows (agente + janela) -> dist\vncponte-windows-<versao>.exe
+rem  bVNC - versao Windows (agente + janela) -> dist\bvnc-windows-<versao>.exe
 rem
 rem  1a vez: o codigo Windows ainda nao existe. Este script abre o Claude Code
 rem          com a tarefa descrita em Windows\CLAUDE.md.
@@ -51,15 +51,17 @@ set "VPY=build\win-venv\Scripts\python.exe"
 echo Rodando testes ...
 "%VPY%" agent\test_gui.py || goto :fail
 "%VPY%" agent\test_winscreen.py || goto :fail
+"%VPY%" agent\test_prefs.py || goto :fail
+"%VPY%" agent\test_update.py || goto :fail
 
 echo Gerando executavel ...
 "%VPY%" -m PyInstaller --noconfirm --clean --onefile --windowed ^
-    --name "vncponte-windows-%VERSION%" --paths "%CD%\agent" ^
+    --name "bvnc-windows-%VERSION%" --paths "%CD%\agent" ^
     --distpath dist --workpath build\pyinstaller --specpath build ^
     agent\gui_win.py || goto :fail
 
 echo.
-echo Pronto: dist\vncponte-windows-%VERSION%.exe
+echo Pronto: dist\bvnc-windows-%VERSION%.exe
 popd
 exit /b 0
 
