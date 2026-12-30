@@ -25,8 +25,9 @@ jobs:
         shell: cmd
         run: Windows\build-windows.bat
       - name: Testar o .exe e a troca com ele aberto
-        shell: build\win-venv\Scripts\python.exe {0}
+        shell: pwsh
         run: |
+          @'
           import glob, hashlib, os, pathlib, shutil, subprocess, sys, time
           sys.path.insert(0, "agent")
           import update
@@ -53,6 +54,8 @@ jobs:
           assert not (folder / "bvnc.exe.old").exists()
           close(second)
           print("ok")
+          '@ | build\win-venv\Scripts\python.exe -
+          exit $LASTEXITCODE
       - name: Anexar à Release
         shell: bash
         env:
